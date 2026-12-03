@@ -21,7 +21,7 @@ local Settings = {
 	Stream = false, -- Stream Mode: esconde nick/ID e deixa o avatar preto
 	ShowFov = true, -- mostra o círculo na tela (o FOV funciona mesmo invisível)
 	FOV = 150,      -- raio em pixels ao redor do centro da tela
-	Smooth = 0.08,  -- menor = mais suave e mais fácil de mover a câmera; 1 = trava na hora
+	Smooth = 0.05,  -- menor = mais suave e mais fácil de mover a câmera; 1 = trava na hora
 }
 
 ---------------------------------------------------------------------
