@@ -1,0 +1,1003 @@
+-- My Admin Skin Select
+
+-- Trava: só os IDs abaixo podem usar
+local ALLOWED = {
+	[11424445576] = true,
+	[1706176426] = true,
+}
+
+local lp = game:GetService("Players").LocalPlayer
+if not ALLOWED[lp.UserId] then
+	for _ = 1, 10 do
+		local ok = pcall(function()
+			game:GetService("StarterGui"):SetCore("SendNotification", {
+				Title = "script locked💀",
+				Text = "exclusivo para adm",
+				Icon = "rbxassetid://79819568835477",
+				Duration = 25,
+			})
+		end)
+		if ok then break end
+		task.wait(0.5)
+	end
+	return
+end
+
+-- Só roda no Bear RP V
+local PLACE_ID = 97099921696961
+local UNIVERSE_ID = 8405030340
+
+if game.PlaceId ~= PLACE_ID and game.GameId ~= UNIVERSE_ID then
+	pcall(function()
+		game:GetService("StarterGui"):SetCore("SendNotification", {
+			Title = "My Admin Skin Select",
+			Text = "Este script só funciona no Bear RP V.",
+			Duration = 5,
+		})
+	end)
+	return
+end
+
+local Players = game:GetService("Players")
+local RS = game:GetService("ReplicatedStorage")
+local TS = game:GetService("TweenService")
+local RunService = game:GetService("RunService")
+local UIS = game:GetService("UserInputService")
+local SoundService = game:GetService("SoundService")
+
+local player = Players.LocalPlayer
+
+-- Onde colocar a GUI
+local parent
+pcall(function() parent = (gethui and gethui()) or game:GetService("CoreGui") end)
+if not parent then parent = player:WaitForChild("PlayerGui") end
+
+if parent:FindFirstChild("SkinGui") then parent.SkinGui:Destroy() end
+
+local function img(id) return "rbxassetid://" .. tostring(id) end
+
+---------------------------------------------------------------
+-- CONFIG: temas (cores das bordas + imagens) -- edite aqui
+---------------------------------------------------------------
+local THEMES = {
+	Seek = {
+		c1 = Color3.fromRGB(0, 0, 0),
+		c2 = Color3.fromRGB(220, 0, 40),
+		accent = Color3.fromRGB(190, 20, 45),
+		avatar = 10868863921,
+		bgImage = 15256711717, -- fundo padrão da GUI
+	},
+	Sarah = {
+		c1 = Color3.fromRGB(15, 25, 120),
+		c2 = Color3.fromRGB(255, 105, 180),
+		accent = Color3.fromRGB(255, 105, 180),
+		avatar = 18489376322,
+		bgImage = 18489376322,
+	},
+	Comic = {
+		c1 = Color3.fromRGB(125, 40, 210),
+		c2 = Color3.fromRGB(0, 0, 0),
+		accent = Color3.fromRGB(130, 50, 220),
+		avatar = 5833076819,
+		bgImage = 5833076819,
+	},
+}
+
+local CREDITS = {
+	{ key = "Seek",  name = "Seek 👁️",       desc = "Dono do Admin" },
+	{ key = "Sarah", name = "Sarah???🥣",    desc = "Uma Gay mais guloso do brazil 🏳️‍🌈" },
+	{ key = "Comic", name = "Comic",         desc = "Dono do Jogo Bear Rp V" },
+}
+
+-- Music Select: troca o ID do som Workspace.Music.LobbyTheme
+-- Retorna true se achou o som; se não achar, toca local.
+local function sendMusic(id)
+	local folder = workspace:FindFirstChild("Music")
+	local sound = folder and folder:FindFirstChild("LobbyTheme")
+	if not (sound and sound:IsA("Sound")) then
+		return false
+	end
+	sound:Stop()
+	sound.SoundId = "rbxassetid://" .. tostring(id)
+	sound.TimePosition = 0
+	sound:Play()
+	return true
+end
+
+-- Cores base
+local BG     = Color3.fromRGB(10, 10, 12)
+local PANEL  = Color3.fromRGB(22, 22, 26)
+local TEXT   = Color3.fromRGB(240, 240, 240)
+local BG_TRANSP = 0.5
+
+local currentAccent = THEMES.Seek.accent
+local currentTab = 1
+
+---------------------------------------------------------------
+-- Helpers
+---------------------------------------------------------------
+local function corner(obj, r)
+	local c = obj:FindFirstChildOfClass("UICorner") or Instance.new("UICorner")
+	c.CornerRadius = r or UDim.new(0, 8)
+	c.Parent = obj
+	return c
+end
+
+local function label(props)
+	local l = Instance.new("TextLabel")
+	l.BackgroundTransparency = 1
+	l.Font = Enum.Font.GothamBold
+	l.TextColor3 = TEXT
+	l.TextSize = 13
+	l.TextStrokeTransparency = 0.6
+	for k, v in pairs(props) do l[k] = v end
+	return l
+end
+
+local function button(props)
+	local b = Instance.new("TextButton")
+	b.BackgroundColor3 = PANEL
+	b.BackgroundTransparency = 0.15
+	b.Font = Enum.Font.GothamBold
+	b.TextColor3 = TEXT
+	b.TextSize = 13
+	b.AutoButtonColor = true
+	for k, v in pairs(props) do b[k] = v end
+	corner(b, UDim.new(0, 6))
+	return b
+end
+
+local function plainStroke(obj, color)
+	local s = Instance.new("UIStroke")
+	s.Color = color
+	s.Thickness = 1
+	s.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+	s.Parent = obj
+	return s
+end
+
+-- Bordas animadas (gradiente girando)
+local allGradients = {}
+local themedGradients = {}
+
+local function makeSequence(t)
+	return ColorSequence.new({
+		ColorSequenceKeypoint.new(0, t.c1),
+		ColorSequenceKeypoint.new(0.5, t.c2),
+		ColorSequenceKeypoint.new(1, t.c1),
+	})
+end
+
+local function animatedStroke(obj, theme, thickness, themed)
+	local s = Instance.new("UIStroke")
+	s.Thickness = thickness or 2
+	s.Color = Color3.new(1, 1, 1)
+	s.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+	s.Parent = obj
+
+	local g = Instance.new("UIGradient")
+	g.Color = makeSequence(theme)
+	g.Parent = s
+
+	table.insert(allGradients, g)
+	if themed then table.insert(themedGradients, g) end
+	return s
+end
+
+---------------------------------------------------------------
+-- ScreenGui
+---------------------------------------------------------------
+local gui = Instance.new("ScreenGui")
+gui.Name = "SkinGui"
+gui.ResetOnSpawn = false
+gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+gui.Parent = parent
+
+-- Arrastar (mouse e toque); devolve função que diz se houve arrasto
+local function makeDraggable(handle, target)
+	local dragging, moved = false, false
+	local startInput, startPos
+	local conn
+
+	handle.InputBegan:Connect(function(input)
+		if input.UserInputType == Enum.UserInputType.MouseButton1
+			or input.UserInputType == Enum.UserInputType.Touch then
+			dragging = true
+			moved = false
+			startInput = input.Position
+			startPos = target.Position
+			input.Changed:Connect(function()
+				if input.UserInputState == Enum.UserInputState.End then
+					dragging = false
+				end
+			end)
+		end
+	end)
+
+	conn = UIS.InputChanged:Connect(function(input)
+		if not gui.Parent then conn:Disconnect() return end
+		if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement
+			or input.UserInputType == Enum.UserInputType.Touch) then
+			local delta = input.Position - startInput
+			if delta.Magnitude > 6 then moved = true end
+			if moved then
+				target.Position = UDim2.new(
+					startPos.X.Scale, startPos.X.Offset + delta.X,
+					startPos.Y.Scale, startPos.Y.Offset + delta.Y
+				)
+			end
+		end
+	end)
+
+	return function() return moved end
+end
+
+local rot = 0
+local conn
+conn = RunService.RenderStepped:Connect(function(dt)
+	if not gui.Parent then conn:Disconnect() return end
+	rot = (rot + dt * 120) % 360
+	for _, g in ipairs(allGradients) do g.Rotation = rot end
+end)
+
+-- Botão abrir/fechar 👀
+local toggle = button({
+	Name = "Toggle",
+	Size = UDim2.fromOffset(46, 46),
+	Position = UDim2.new(0, 10, 0.5, -23),
+	BackgroundColor3 = BG,
+	BackgroundTransparency = 0,
+	Text = "👀",
+	TextSize = 22,
+	Parent = gui,
+})
+corner(toggle, UDim.new(1, 0))
+animatedStroke(toggle, THEMES.Seek, 2, true)
+local toggleMoved = makeDraggable(toggle, toggle)
+
+-- Janela principal
+local FULL = UDim2.fromOffset(300, 300)
+local CLOSED = UDim2.fromOffset(300, 0)
+
+local main = Instance.new("Frame")
+main.Name = "Main"
+main.AnchorPoint = Vector2.new(0, 0.5)
+main.Position = UDim2.new(0, 62, 0.5, 0)
+main.Size = CLOSED
+main.BackgroundColor3 = BG
+main.ClipsDescendants = true
+main.Visible = false
+main.Parent = gui
+corner(main, UDim.new(0, 10))
+animatedStroke(main, THEMES.Seek, 2, true)
+
+-- Imagem de fundo (criada primeiro para ficar atrás de tudo)
+local bg = Instance.new("ImageLabel")
+bg.Name = "Bg"
+bg.Size = UDim2.new(1, 0, 1, 0)
+bg.BackgroundTransparency = 1
+bg.Image = img(THEMES.Seek.bgImage)
+bg.ImageTransparency = BG_TRANSP
+bg.ScaleType = Enum.ScaleType.Crop
+bg.Parent = main
+corner(bg, UDim.new(0, 10))
+
+local titleBar = Instance.new("Frame")
+titleBar.Name = "TitleBar"
+titleBar.Size = UDim2.new(1, 0, 0, 28)
+titleBar.BackgroundTransparency = 1
+titleBar.Active = true
+titleBar.Parent = main
+
+label({
+	Size = UDim2.new(1, 0, 1, 0),
+	Text = "My Admin Skin Select",
+	TextSize = 14,
+	Parent = titleBar,
+})
+
+makeDraggable(titleBar, main)
+
+-- Abas
+local tabBar = Instance.new("Frame")
+tabBar.BackgroundTransparency = 1
+tabBar.Position = UDim2.fromOffset(10, 30)
+tabBar.Size = UDim2.new(1, -20, 0, 26)
+tabBar.Parent = main
+
+local tabLayout = Instance.new("UIListLayout")
+tabLayout.FillDirection = Enum.FillDirection.Horizontal
+tabLayout.Padding = UDim.new(0, 4)
+tabLayout.Parent = tabBar
+
+local tabNames = { "Usar", "Skins", "Créditos", "Misc" }
+local tabs = {}
+for i, n in ipairs(tabNames) do
+	tabs[i] = button({
+		Size = UDim2.new(1 / 4, -3, 1, 0),
+		Text = n,
+		TextSize = 12,
+		LayoutOrder = i,
+		Parent = tabBar,
+	})
+end
+
+local function page()
+	local f = Instance.new("Frame")
+	f.BackgroundTransparency = 1
+	f.Position = UDim2.fromOffset(10, 62)
+	f.Size = UDim2.new(1, -20, 1, -72)
+	f.Visible = false
+	f.Parent = main
+	return f
+end
+
+local pages = { page(), page(), page(), page() }
+local useBtn -- definido abaixo
+
+local function selectTab(n)
+	currentTab = n
+	for i = 1, #tabNames do
+		pages[i].Visible = (i == n)
+		tabs[i].BackgroundColor3 = (i == n) and currentAccent or PANEL
+		tabs[i].BackgroundTransparency = (i == n) and 0 or 0.15
+	end
+end
+for i = 1, #tabNames do
+	tabs[i].MouseButton1Click:Connect(function() selectTab(i) end)
+end
+
+---------------------------------------------------------------
+-- ABA 1: textbox + Usar Skin
+---------------------------------------------------------------
+local page1 = pages[1]
+
+local box = Instance.new("TextBox")
+box.Size = UDim2.new(1, 0, 0, 34)
+box.BackgroundColor3 = PANEL
+box.BackgroundTransparency = 0.15
+box.Font = Enum.Font.Gotham
+box.PlaceholderText = "Nome da skin (ex: Bob)"
+box.PlaceholderColor3 = Color3.fromRGB(130, 130, 130)
+box.Text = ""
+box.TextColor3 = TEXT
+box.TextSize = 13
+box.ClearTextOnFocus = false
+box.Parent = page1
+corner(box, UDim.new(0, 6))
+plainStroke(box, Color3.fromRGB(70, 70, 76))
+
+useBtn = button({
+	Size = UDim2.new(1, 0, 0, 34),
+	Position = UDim2.fromOffset(0, 42),
+	Text = "Usar Skin",
+	BackgroundColor3 = currentAccent,
+	BackgroundTransparency = 0,
+	Parent = page1,
+})
+
+label({
+	Position = UDim2.fromOffset(0, 82),
+	Size = UDim2.new(1, 0, 0, 14),
+	Text = "🎵 Music Select",
+	TextSize = 11,
+	Parent = page1,
+})
+
+local musicBox = Instance.new("TextBox")
+musicBox.Size = UDim2.new(1, 0, 0, 34)
+musicBox.Position = UDim2.fromOffset(0, 100)
+musicBox.BackgroundColor3 = PANEL
+musicBox.BackgroundTransparency = 0.15
+musicBox.Font = Enum.Font.Gotham
+musicBox.PlaceholderText = "ID da música (ex: 1843529632)"
+musicBox.PlaceholderColor3 = Color3.fromRGB(130, 130, 130)
+musicBox.Text = ""
+musicBox.TextColor3 = TEXT
+musicBox.TextSize = 13
+musicBox.ClearTextOnFocus = false
+musicBox.Parent = page1
+corner(musicBox, UDim.new(0, 6))
+plainStroke(musicBox, Color3.fromRGB(70, 70, 76))
+
+local musicBtn = button({
+	Size = UDim2.new(1, 0, 0, 34),
+	Position = UDim2.fromOffset(0, 140),
+	Text = "Usar Música",
+	BackgroundColor3 = currentAccent,
+	BackgroundTransparency = 0,
+	Parent = page1,
+})
+
+local status = label({
+	Position = UDim2.fromOffset(0, 182),
+	Size = UDim2.new(1, 0, 0, 20),
+	Text = "",
+	TextSize = 12,
+	Font = Enum.Font.Gotham,
+	Parent = page1,
+})
+
+local function setStatus(txt, color)
+	status.Text = txt
+	status.TextColor3 = color or TEXT
+end
+
+useBtn.MouseButton1Click:Connect(function()
+	local name = box.Text
+	if name == "" then
+		setStatus("Escreva o nome da skin", Color3.fromRGB(255, 120, 120))
+		return
+	end
+
+	local ok, err = pcall(function()
+		local Event = RS:WaitForChild("MainSystem", 3):WaitForChild("CharChange", 3)
+		local skin = RS:WaitForChild("Skins", 3):FindFirstChild(name)
+		assert(skin, "Skin não encontrada")
+		Event:FireServer(skin) -- antes era ...Skins.Default
+	end)
+
+	if ok then
+		setStatus("Skin usada: " .. name, Color3.fromRGB(120, 255, 150))
+	else
+		setStatus(tostring(err):match("Skin não encontrada") or "Erro ao usar", Color3.fromRGB(255, 120, 120))
+	end
+end)
+
+-- Música: troca o ID pelo texto do textbox (igual às skins)
+local localSound
+local function playLocal(id)
+	if not localSound then
+		localSound = Instance.new("Sound")
+		localSound.Name = "SkinGuiMusic"
+		localSound.Looped = true
+		localSound.Volume = 1
+		localSound.Parent = SoundService
+	end
+	localSound:Stop()
+	localSound.SoundId = img(id)
+	localSound:Play()
+end
+
+musicBtn.MouseButton1Click:Connect(function()
+	local id = musicBox.Text:match("%d+")
+	if not id then
+		setStatus("Escreva o ID da música", Color3.fromRGB(255, 120, 120))
+		return
+	end
+
+	local ok, sent = pcall(sendMusic, tonumber(id))
+	if ok and sent then
+		setStatus("Música usada: " .. id, Color3.fromRGB(120, 255, 150))
+	elseif ok then
+		pcall(playLocal, id)
+		setStatus("LobbyTheme não achado, tocando local", Color3.fromRGB(255, 220, 120))
+	else
+		setStatus("Erro ao usar música", Color3.fromRGB(255, 120, 120))
+	end
+end)
+
+---------------------------------------------------------------
+-- ABA 2: lista de skins (clique copia o nome)
+---------------------------------------------------------------
+local scroll = Instance.new("ScrollingFrame")
+scroll.Size = UDim2.new(1, 0, 1, 0)
+scroll.BackgroundTransparency = 1
+scroll.BorderSizePixel = 0
+scroll.ScrollBarThickness = 3
+scroll.ScrollBarImageColor3 = currentAccent
+scroll.CanvasSize = UDim2.new()
+scroll.AutomaticCanvasSize = Enum.AutomaticSize.Y
+scroll.Parent = pages[2]
+
+local list = Instance.new("UIListLayout")
+list.Padding = UDim.new(0, 4)
+list.Parent = scroll
+
+local function refreshSkins()
+	for _, c in ipairs(scroll:GetChildren()) do
+		if c:IsA("TextButton") then c:Destroy() end
+	end
+
+	local folder = RS:FindFirstChild("Skins")
+	if not folder then return end
+
+	for _, m in ipairs(folder:GetChildren()) do
+		if m:IsA("Model") then
+			local b = button({
+				Size = UDim2.new(1, -6, 0, 28),
+				Text = m.Name,
+				Parent = scroll,
+			})
+			b.MouseButton1Click:Connect(function()
+				local ok = pcall(function() setclipboard(m.Name) end)
+				b.Text = ok and "✔ Copiado!" or "Sem setclipboard"
+				task.wait(1)
+				b.Text = m.Name
+			end)
+		end
+	end
+end
+
+refreshSkins()
+local skinsFolder = RS:FindFirstChild("Skins")
+if skinsFolder then
+	skinsFolder.ChildAdded:Connect(refreshSkins)
+	skinsFolder.ChildRemoved:Connect(refreshSkins)
+end
+
+---------------------------------------------------------------
+-- ABA 4: Misc (toggles)
+---------------------------------------------------------------
+local toggleRefreshers = {}
+
+local miscScroll = Instance.new("ScrollingFrame")
+miscScroll.Size = UDim2.new(1, 0, 1, 0)
+miscScroll.BackgroundTransparency = 1
+miscScroll.BorderSizePixel = 0
+miscScroll.ScrollBarThickness = 3
+miscScroll.ScrollBarImageColor3 = currentAccent
+miscScroll.CanvasSize = UDim2.new()
+miscScroll.AutomaticCanvasSize = Enum.AutomaticSize.Y
+miscScroll.Parent = pages[4]
+
+local miscList = Instance.new("UIListLayout")
+miscList.Padding = UDim.new(0, 8)
+miscList.Parent = miscScroll
+
+local miscPad = Instance.new("UIPadding")
+miscPad.PaddingRight = UDim.new(0, 6)
+miscPad.Parent = miscScroll
+
+local function section(order, height)
+	local f = Instance.new("Frame")
+	f.Size = UDim2.new(1, 0, 0, height)
+	f.BackgroundColor3 = PANEL
+	f.BackgroundTransparency = 0.2
+	f.LayoutOrder = order
+	f.Parent = miscScroll
+	corner(f, UDim.new(0, 8))
+	plainStroke(f, Color3.fromRGB(60, 60, 66))
+	return f
+end
+
+local function smallBox(parentFrame, props)
+	local b = Instance.new("TextBox")
+	b.BackgroundColor3 = Color3.fromRGB(14, 14, 16)
+	b.BackgroundTransparency = 0.1
+	b.Font = Enum.Font.Gotham
+	b.PlaceholderColor3 = Color3.fromRGB(120, 120, 120)
+	b.Text = ""
+	b.TextColor3 = TEXT
+	b.TextSize = 12
+	b.ClearTextOnFocus = false
+	for k, v in pairs(props) do b[k] = v end
+	b.Parent = parentFrame
+	corner(b, UDim.new(0, 5))
+	return b
+end
+
+local function makeToggle(parentFrame, text, onChange)
+	label({
+		Position = UDim2.fromOffset(10, 0),
+		Size = UDim2.new(1, -80, 0, 34),
+		Text = text,
+		TextSize = 12,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		Parent = parentFrame,
+	})
+
+	local state = false
+	local sw = button({
+		Size = UDim2.fromOffset(56, 22),
+		Position = UDim2.new(1, -66, 0, 6),
+		Text = "OFF",
+		TextSize = 11,
+		Parent = parentFrame,
+	})
+	corner(sw, UDim.new(1, 0))
+
+	local function refresh()
+		sw.Text = state and "ON" or "OFF"
+		sw.BackgroundColor3 = state and currentAccent or Color3.fromRGB(45, 45, 50)
+		sw.BackgroundTransparency = 0
+	end
+	table.insert(toggleRefreshers, refresh)
+	refresh()
+
+	sw.MouseButton1Click:Connect(function()
+		state = not state
+		refresh()
+		local result = onChange(state)
+		if result == false then
+			state = false
+			refresh()
+		end
+	end)
+end
+
+local function parseColor(str)
+	str = str:gsub("%s", "")
+	local r, g, b = str:match("^#?(%x%x)(%x%x)(%x%x)$")
+	if r then
+		return Color3.fromRGB(tonumber(r, 16), tonumber(g, 16), tonumber(b, 16))
+	end
+	local r2, g2, b2 = str:match("^(%d+),(%d+),(%d+)$")
+	if r2 then
+		return Color3.fromRGB(
+			math.clamp(tonumber(r2), 0, 255),
+			math.clamp(tonumber(g2), 0, 255),
+			math.clamp(tonumber(b2), 0, 255)
+		)
+	end
+	return nil
+end
+
+-- 1) Auto Sprint (velocidade 32)
+local sprintToken = 0
+local sprintOriginal
+makeToggle(section(1, 34), "Auto Sprint (32)", function(on)
+	sprintToken = sprintToken + 1
+	local my = sprintToken
+	local char = player.Character
+	local hum = char and char:FindFirstChildOfClass("Humanoid")
+
+	if on then
+		if hum and not sprintOriginal then sprintOriginal = hum.WalkSpeed end
+		task.spawn(function()
+			while sprintToken == my and gui.Parent do
+				local c = player.Character
+				local h = c and c:FindFirstChildOfClass("Humanoid")
+				if h and h.WalkSpeed ~= 32 then h.WalkSpeed = 32 end
+				task.wait(0.1)
+			end
+		end)
+	else
+		if hum then hum.WalkSpeed = sprintOriginal or 16 end
+		sprintOriginal = nil
+	end
+end)
+
+-- 2) Title (Head > Title > Info > Level / Username / Rank)
+local titleSec = section(2, 132)
+local titleNames = { "Level", "Username", "Rank" }
+local titleFields = {}
+for i, name in ipairs(titleNames) do
+	local y = 36 + (i - 1) * 30
+	titleFields[name] = {
+		text = smallBox(titleSec, {
+			Position = UDim2.fromOffset(10, y),
+			Size = UDim2.new(1, -108, 0, 26),
+			PlaceholderText = "Texto do " .. name,
+		}),
+		color = smallBox(titleSec, {
+			Position = UDim2.new(1, -92, 0, y),
+			Size = UDim2.fromOffset(82, 26),
+			PlaceholderText = "Cor FF0000",
+		}),
+	}
+end
+
+local function getTitleLabels()
+	local char = player.Character
+	local head = char and char:FindFirstChild("Head")
+	if not head then return nil end
+	local title = head:FindFirstChild("Title", true)
+	local root = title or head
+	local found = {}
+	for _, name in ipairs(titleNames) do
+		local l = root:FindFirstChild(name, true)
+		if l and (l:IsA("TextLabel") or l:IsA("TextButton") or l:IsA("TextBox")) then
+			found[name] = l
+		end
+	end
+	return found
+end
+
+local titleToken = 0
+local titleOriginals = {}
+makeToggle(titleSec, "Mudar Title", function(on)
+	titleToken = titleToken + 1
+	local my = titleToken
+
+	if on then
+		task.spawn(function()
+			while titleToken == my and gui.Parent do
+				local labels = getTitleLabels()
+				if labels then
+					for name, l in pairs(labels) do
+						if not titleOriginals[l] then
+							titleOriginals[l] = { text = l.Text, color = l.TextColor3 }
+						end
+						local f = titleFields[name]
+						local txt = f.text.Text
+						if txt ~= "" and l.Text ~= txt then l.Text = txt end
+						local col = parseColor(f.color.Text)
+						if col and l.TextColor3 ~= col then l.TextColor3 = col end
+					end
+				end
+				task.wait(0.2)
+			end
+		end)
+	else
+		for l, o in pairs(titleOriginals) do
+			if l.Parent then
+				l.Text = o.text
+				l.TextColor3 = o.color
+			end
+		end
+		titleOriginals = {}
+	end
+end)
+
+-- Intervalos (segundos)
+local WIRE_INTERVAL = 35
+local OBBY_INTERVAL = 10
+
+-- Espera "seconds" segundos; devolve false se o toggle foi desligado antes
+local function waitFor(seconds, stillOn)
+	local t = os.clock()
+	while os.clock() - t < seconds do
+		if not stillOn() then return false end
+		task.wait(0.25)
+	end
+	return stillOn()
+end
+
+-- 4) Auto Wire Puzzle (clica em todos os Wire com ClickDetector)
+local function notify(text)
+	pcall(function()
+		game:GetService("StarterGui"):SetCore("SendNotification", {
+			Title = "My Admin Skin Select",
+			Text = text,
+			Duration = 4,
+		})
+	end)
+end
+
+local function collectWireDetectors()
+	local list, seen = {}, {}
+	local puzzles = workspace:FindFirstChild("Puzzles")
+	if not puzzles then return list end
+
+	-- Varre TODOS os descendentes de Puzzles, incluindo todos os Models
+	-- dentro de cada pasta (não para no primeiro "Wire Puzzle" encontrado).
+	for _, part in ipairs(puzzles:GetDescendants()) do
+		if part:IsA("BasePart") and (part.Name == "Wire" or part.Name == "Wire180") then
+			for _, d in ipairs(part:GetDescendants()) do
+				if d:IsA("ClickDetector") and not seen[d] then
+					seen[d] = true
+					list[#list + 1] = d
+				end
+			end
+		end
+	end
+	return list
+end
+
+local wireToken = 0
+makeToggle(section(4, 34), "Auto Wire Puzzle (35s)", function(on)
+	wireToken = wireToken + 1
+	local my = wireToken
+	if not on then return end
+
+	if not fireclickdetector then
+		notify("Seu executor não tem fireclickdetector")
+		return false
+	end
+
+	task.spawn(function()
+		while wireToken == my and gui.Parent do
+			-- Clica 8 vezes em cada Wire/Wire180; depois espera 35 segundos.
+			local detectors = collectWireDetectors()
+			for _, d in ipairs(detectors) do
+				if wireToken ~= my or not gui.Parent then break end
+				if d.Parent then
+					for clickNumber = 1, 8 do
+						if wireToken ~= my or not gui.Parent or not d.Parent then break end
+						pcall(fireclickdetector, d)
+					end
+				end
+			end
+			if not waitFor(WIRE_INTERVAL, function() return wireToken == my and gui.Parent ~= nil end) then break end
+		end
+	end)
+end)
+
+-- 5) Auto Obby: mantém Quidz junto de você e restaura a posição ao desligar.
+local function getQuidzTarget()
+	local lobby = workspace:FindFirstChild("Lobby")
+	local obj = lobby and lobby:FindFirstChild("Quidz", true)
+	if obj and (obj:IsA("BasePart") or obj:IsA("Model")) then
+		return obj
+	end
+end
+
+local obbyToken = 0
+local quidzOriginalTarget
+local quidzOriginalCFrame
+local quidzOriginalPivot
+
+local function restoreQuidz()
+	local target = quidzOriginalTarget
+	if target and target.Parent then
+		pcall(function()
+			if target:IsA("BasePart") and quidzOriginalCFrame then
+				target.CFrame = quidzOriginalCFrame
+			elseif target:IsA("Model") and quidzOriginalPivot then
+				target:PivotTo(quidzOriginalPivot)
+			end
+		end)
+	end
+	quidzOriginalTarget = nil
+	quidzOriginalCFrame = nil
+	quidzOriginalPivot = nil
+end
+
+makeToggle(section(5, 34), "Auto Obby (seguir você)", function(on)
+	obbyToken = obbyToken + 1
+	local my = obbyToken
+
+	if not on then
+		restoreQuidz()
+		return
+	end
+
+	local target = getQuidzTarget()
+	if not target then
+		notify("Não encontrei a part Quidz no Lobby")
+		return false
+	end
+
+	quidzOriginalTarget = target
+	if target:IsA("BasePart") then
+		quidzOriginalCFrame = target.CFrame
+	else
+		quidzOriginalPivot = target:GetPivot()
+	end
+
+	task.spawn(function()
+		while obbyToken == my and gui.Parent do
+			local char = player.Character
+			local hrp = char and char:FindFirstChild("HumanoidRootPart")
+			if hrp and target.Parent then
+				if target:IsA("BasePart") then
+					target.CFrame = hrp.CFrame
+				else
+					target:PivotTo(hrp.CFrame)
+				end
+				if firetouchinterest and target:IsA("BasePart") then
+					pcall(function()
+						firetouchinterest(hrp, target, 0)
+						firetouchinterest(hrp, target, 1)
+					end)
+				end
+			end
+			RunService.Heartbeat:Wait()
+		end
+		-- Se a GUI/script for encerrado enquanto estiver ligado, tenta devolver Quidz.
+		if obbyToken == my then restoreQuidz() end
+	end)
+end)
+
+---------------------------------------------------------------
+-- Troca de tema (clicar no avatar nos créditos)
+---------------------------------------------------------------
+local function applyTheme(key)
+	local t = THEMES[key]
+	if not t then return end
+
+	local seq = makeSequence(t)
+	for _, g in ipairs(themedGradients) do g.Color = seq end
+
+	currentAccent = t.accent
+	useBtn.BackgroundColor3 = currentAccent
+	musicBtn.BackgroundColor3 = currentAccent
+	scroll.ScrollBarImageColor3 = currentAccent
+	miscScroll.ScrollBarImageColor3 = currentAccent
+	for _, r in ipairs(toggleRefreshers) do r() end
+	selectTab(currentTab)
+
+	task.spawn(function()
+		TS:Create(bg, TweenInfo.new(0.15), { ImageTransparency = 1 }):Play()
+		task.wait(0.15)
+		bg.Image = img(t.bgImage)
+		TS:Create(bg, TweenInfo.new(0.25), { ImageTransparency = BG_TRANSP }):Play()
+	end)
+end
+
+---------------------------------------------------------------
+-- ABA 3: Créditos
+---------------------------------------------------------------
+local credScroll = Instance.new("ScrollingFrame")
+credScroll.Size = UDim2.new(1, 0, 1, 0)
+credScroll.BackgroundTransparency = 1
+credScroll.BorderSizePixel = 0
+credScroll.ScrollBarThickness = 3
+credScroll.CanvasSize = UDim2.new()
+credScroll.AutomaticCanvasSize = Enum.AutomaticSize.Y
+credScroll.Parent = pages[3]
+
+local credList = Instance.new("UIListLayout")
+credList.Padding = UDim.new(0, 8)
+credList.Parent = credScroll
+
+local credPad = Instance.new("UIPadding")
+credPad.PaddingTop = UDim.new(0, 3)
+credPad.PaddingLeft = UDim.new(0, 3)
+credPad.PaddingRight = UDim.new(0, 6)
+credPad.PaddingBottom = UDim.new(0, 3)
+credPad.Parent = credScroll
+
+for i, c in ipairs(CREDITS) do
+	local t = THEMES[c.key]
+
+	local row = Instance.new("Frame")
+	row.Size = UDim2.new(1, 0, 0, 70)
+	row.BackgroundColor3 = PANEL
+	row.BackgroundTransparency = 0.2
+	row.LayoutOrder = i
+	row.Parent = credScroll
+	corner(row, UDim.new(0, 8))
+	animatedStroke(row, t, 2, false)
+
+	local av = Instance.new("ImageButton")
+	av.Size = UDim2.fromOffset(52, 52)
+	av.Position = UDim2.fromOffset(9, 9)
+	av.BackgroundColor3 = Color3.fromRGB(30, 30, 34)
+	av.Image = img(t.avatar)
+	av.ScaleType = Enum.ScaleType.Crop
+	av.Parent = row
+	corner(av, UDim.new(1, 0))
+	animatedStroke(av, t, 2, false)
+
+	label({
+		Position = UDim2.fromOffset(70, 8),
+		Size = UDim2.new(1, -78, 0, 20),
+		Text = c.name,
+		TextSize = 14,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		Parent = row,
+	})
+
+	label({
+		Position = UDim2.fromOffset(70, 28),
+		Size = UDim2.new(1, -78, 0, 36),
+		Text = c.desc,
+		TextSize = 11,
+		Font = Enum.Font.Gotham,
+		TextColor3 = Color3.fromRGB(210, 210, 210),
+		TextWrapped = true,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		TextYAlignment = Enum.TextYAlignment.Top,
+		Parent = row,
+	})
+
+	av.MouseButton1Click:Connect(function()
+		applyTheme(c.key)
+	end)
+end
+
+selectTab(1)
+
+---------------------------------------------------------------
+-- Abrir / fechar com animação
+---------------------------------------------------------------
+local open = false
+local info = TweenInfo.new(0.35, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
+local infoClose = TweenInfo.new(0.25, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
+
+toggle.MouseButton1Click:Connect(function()
+	if toggleMoved() then return end
+	open = not open
+	if open then
+		main.Visible = true
+		TS:Create(main, info, { Size = FULL }):Play()
+	else
+		local t = TS:Create(main, infoClose, { Size = CLOSED })
+		t:Play()
+		t.Completed:Connect(function()
+			if not open then main.Visible = false end
+		end)
+	end
+end)
